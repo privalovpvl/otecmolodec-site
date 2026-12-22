@@ -1,0 +1,36 @@
+name: Backup songs.json
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Download songs.json from Selectel
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.SELECTEL_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SELECTEL_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.SELECTEL_REGION }}
+        run: |
+          aws s3 cp s3://pesnisinergia/songs.json ./songs.json \
+            --endpoint-url https://s3.ru-6.storage.selcloud.ru
+
+      - name: Store backup
+        run: |
+          mkdir -p backups
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          cp songs.json "backups/songs-${STAMP}.json"
+          find backups -name 'songs-*.json' -type f -mtime +90 -delete
+
+      - name: Commit and push
+        run: |
+          git config user.name "backup-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add backups
+          git diff --cached --quiet || git commit -m "Backup songs.json $(date -u +%F)"
+          git push
