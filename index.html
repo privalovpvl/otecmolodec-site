@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Синергия — Песни</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/aws-sdk@2.1048.0/dist/aws-sdk.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        * { font-family: 'Inter', sans-serif; }
+        body { background: #f0f4ff; }
+        .card { background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .song-item { transition: background 0.2s; cursor: pointer; }
+        .song-item:hover { background: #eef2ff; }
+        .modal-bg { background: rgba(0,0,0,0.4); backdrop-filter: blur(4px); }
+        .fullscreen-img { background: rgba(0,0,0,0.9); z-index: 1000; }
+        .btn-primary { background: #3b82f6; color: white; padding: 8px 20px; border-radius: 8px; transition: background 0.2s; border: none; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-secondary { background: #e5e7eb; color: #374151; padding: 8px 20px; border-radius: 8px; transition: background 0.2s; border: none; }
+        .btn-secondary:hover { background: #d1d5db; }
+        .btn-danger { background: #ef4444; color: white; padding: 8px 20px; border-radius: 8px; transition: background 0.2s; border: none; }
+        .btn-danger:hover { background: #dc2626; }
+        input, textarea { border: 1px solid #d1d5db; border-radius: 8px; padding: 10px; width: 100%; transition: border 0.2s; box-sizing: border-box; }
+        input:focus, textarea:focus { border-color: #3b82f6; outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+        .code-input { letter-spacing: 4px; font-weight: 600; }
+        .img-thumb { cursor: pointer; transition: transform 0.2s; }
+        .img-thumb:hover { transform: scale(1.02); }
+        .page-enter { animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1f2937; color: white; padding: 12px 24px; border-radius: 8px; z-index: 9999; display: none; }
+    </style>
+</head>
+<body>
+<div id="app" class="min-h-screen max-w-3xl mx-auto px-4 py-6">
+    <!-- Шапка -->
+    <div class="text-center mb-8">
+        <div class="text-2xl font-semibold text-blue-600">♱ Синергия</div>
+        <div class="text-sm text-gray-500 mt-1">Молодёжный клуб храма Святой Троицы</div>
+    </div>
+
+    <!-- Главная страница -->
+    <div id="page-main" class="page-enter">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-xl font-semibold text-gray-800">Песни</h1>
+            <button onclick="openAddModal()" class="btn-primary text-sm flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                Добавить
+            </button>
+        </div>
+
+        <div id="song-list" class="space-y-2"></div>
+
+        <div id="empty-state" class="text-center py-16 text-gray-400 hidden">
+            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
+            <div class="text-lg">Загрузка...</div>
+        </div>
+    </div>
+
+    <!-- Страница песни -->
+    <div id="page-song" class="page-enter hidden">
+        <button onclick="goBack()" class="flex items-center gap-1 text-blue-600 hover:text-blue-800 mb-4 transition" style="background: none; border: none; cursor: pointer;">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            Назад
+        </button>
+        
+        <div class="card p-6">
+            <div class="flex items-start justify-between mb-4">
+                <div>
+                    <span id="song-number-display" class="text-sm font-semibold text-blue-500 bg-blue-50 px-3 py-1 rounded-full"></span>
+                    <h2 id="song-title-display" class="text-2xl font-semibold text-gray-800 mt-2"></h2>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="openEditModal()" class="btn-secondary text-sm">Редактировать</button>
+                    <button onclick="deleteSong()" class="btn-danger text-sm">Удалить</button>
+                </div>
+            </div>
+            <div id="song-text-display" class="text-gray-700 whitespace-pre-wrap leading-relaxed min-h-[200px]"></div>
+            
+            <div id="image-section" class="mt-6 hidden">
+                <div class="text-sm text-gray-500 mb-2">Ноты:</div>
+                <img id="song-image-display" class="img-thumb rounded-lg max-h-64 w-auto shadow-md" onclick="openFullscreen(this.src)" alt="Ноты" style="max-width: 100%;">
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка добавления/редактирования -->
+    <div id="modal-overlay" class="fixed inset-0 modal-bg flex items-center justify-center p-4 hidden" style="z-index: 100;">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
+            <div class="flex justify-between items-center mb-6">
+                <h3 id="modal-title" class="text-xl font-semibold text-gray-800">Новая песня</h3>
+                <button onclick="closeModal()" style="background: none; border: none; cursor: pointer;" class="text-gray-400 hover:text-gray-600 transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="text-sm font-medium text-gray-600 block mb-1">Номер</label>
+                    <input id="edit-number" type="text" readonly class="bg-gray-50 text-gray-500 cursor-not-allowed">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-600 block mb-1">Название</label>
+                    <input id="edit-title" type="text" placeholder="Введите название песни" maxlength="100">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-600 block mb-1">Текст песни</label>
+                    <textarea id="edit-text" rows="8" placeholder="Введите текст песни..." style="min-height: 200px;"></textarea>
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-600 block mb-1">Ноты (картинка)</label>
+                    <input id="edit-image-input" type="file" accept="image/*" style="border: none; padding: 0;">
+                    <div id="image-preview" class="mt-2 hidden">
+                        <div class="relative inline-block">
+                            <img id="preview-img" class="h-24 w-auto rounded-lg shadow-sm" alt="Превью">
+                            <button onclick="removeImage()" style="position: absolute; top: -8px; right: -8px; background: #ef4444; color: white; border-radius: 50%; padding: 4px; border: none; cursor: pointer;">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-600 block mb-1">Код доступа</label>
+                    <input id="edit-code" type="password" class="code-input" placeholder="Введите код">
+                </div>
+                <button onclick="saveSong()" class="btn-primary w-full text-center mt-2">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Полноэкранный просмотр картинки -->
+    <div id="fullscreen-overlay" class="fixed inset-0 fullscreen-img flex items-center justify-center hidden" style="z-index: 200;">
+        <button onclick="closeFullscreen()" style="position: absolute; top: 20px; right: 20px; background: none; border: none; cursor: pointer; color: white;">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <img id="fullscreen-img" style="max-width: 95vw; max-height: 95vh; object-fit: contain; border-radius: 8px;" alt="Ноты">
+    </div>
+</div>
+
+<!-- Тосты -->
+<div id="toast" class="toast"></div>
+
+<script>
+// ====== КОНФИГУРАЦИЯ ======
+const ACCESS_CODE = 'Otecmolodec';
+let currentId = null;
+let isEditing = false;
+let imageToUpload = null;
+let removeImageFlag = false;
+
+// ====== КОНФИГУРАЦИЯ SELECTEL ======
+const SELECTEL_CONFIG = {
+    endpoint: 'https://s3.ru-6.storage.selcloud.ru',
+    bucket: 'pesnisinergia',
+    accessKeyId: '7533017fdfb64d18bf3f88b363375f79',
+    secretAccessKey: '99ce83ae8d024e6581f7a199f9fc7172',
+    region: 'ru-6',
+    publicUrl: 'https://files.otecmolodec.ru'
+};
+
+// Настройка AWS SDK
+AWS.config.update({
+    region: SELECTEL_CONFIG.region,
+    endpoint: SELECTEL_CONFIG.endpoint,
+    accessKeyId: SELECTEL_CONFIG.accessKeyId,
+    secretAccessKey: SELECTEL_CONFIG.secretAccessKey,
+    s3ForcePathStyle: false,
+    signatureVersion: 'v4'
+});
+
+const s3 = new AWS.S3();
+let songs = [];
+
+// ====== Вспомогательные функции ======
+function padNumber(num) {
+    return String(num).padStart(3, '0');
+}
+
+function showToast(message, isError = false) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.style.background = isError ? '#dc2626' : '#1f2937';
+    toast.style.display = 'block';
+    setTimeout(() => { toast.style.display = 'none'; }, 3000);
+}
+
+// ====== РАБОТА С SELECTEL ======
+async function loadSongsFromCloud() {
+    try {
+        const params = {
+            Bucket: SELECTEL_CONFIG.bucket,
+            Key: 'songs.json'
+        };
+        const data = await s3.getObject(params).promise();
+        const content = data.Body.toString('utf-8');
+        songs = JSON.parse(content);
+        songs.sort((a, b) => a.number - b.number);
+        return true;
+    } catch (error) {
+        if (error.code === 'NoSuchKey') {
+            songs = [];
+            await saveSongsToCloud();
+            return true;
+        }
+        console.error('Ошибка загрузки песен:', error);
+        showToast('Ошибка загрузки данных. Проверьте настройки CORS в Selectel.', true);
+        return false;
+    }
+}
+
+async function saveSongsToCloud() {
+    try {
+        const params = {
+            Bucket: SELECTEL_CONFIG.bucket,
+            Key: 'songs.json',
+            Body: JSON.stringify(songs, null, 2),
+            ContentType: 'application/json'
+        };
+        await s3.upload(params).promise();
+        return true;
+    } catch (error) {
+        console.error('Ошибка сохранения песен:', error);
+        showToast('Ошибка сохранения на сервер', true);
+        return false;
+    }
+}
+
+async function uploadImageToCloud(file) {
+    const key = `notes/${Date.now()}_${file.name}`;
+    const params = {
+        Bucket: SELECTEL_CONFIG.bucket,
+        Key: key,
+        Body: file,
+        ContentType: file.type,
+        ACL: 'public-read'
+    };
+    try {
+        const data = await s3.upload(params).promise();
+        return `${SELECTEL_CONFIG.publicUrl}/${key}`;
+    } catch (error) {
+        console.error('Ошибка загрузки картинки:', error);
+        throw new Error('Не удалось загрузить картинку');
+    }
+}
+
+async function deleteImageFromCloud(url) {
+    try {
+        const key = url.replace(`${SELECTEL_CONFIG.publicUrl}/`, '');
+        const params = {
+            Bucket: SELECTEL_CONFIG.bucket,
+            Key: key
+        };
+        await s3.deleteObject(params).promise();
+    } catch (error) {
+        console.error('Ошибка удаления картинки:', error);
+    }
+}
+
+// ====== ГЛАВНАЯ СТРАНИЦА ======
+function renderMainPage() {
+    const list = document.getElementById('song-list');
+    const empty = document.getElementById('empty-state');
+    
+    songs.sort((a, b) => a.number - b.number);
+    
+    if (songs.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.innerHTML = `
+            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
+            <div class="text-lg">Пока нет песен</div>
+            <div class="text-sm mt-1">Нажмите "Добавить", чтобы создать первую</div>
+        `;
+        return;
+    }
+    
+    empty.classList.add('hidden');
+    list.innerHTML = songs.map(song => `
+        <div class="card p-4 song-item" onclick="openSong(${song.id})">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span class="text-sm font-semibold text-blue-500 bg-blue-50 px-2.5 py-0.5 rounded-full">${padNumber(song.number)}</span>
+                    <span class="text-gray-800 font-medium">${song.title}</span>
+                </div>
+                ${song.hasImage ? '<span class="text-yellow-500 text-lg" title="Есть ноты">🎵</span>' : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+function openSong(id) {
+    const song = songs.find(s => s.id === id);
+    if (!song) return;
+    
+    currentId = song.id;
+    document.getElementById('page-main').classList.add('hidden');
+    document.getElementById('page-song').classList.remove('hidden');
+    
+    document.getElementById('song-number-display').textContent = padNumber(song.number);
+    document.getElementById('song-title-display').textContent = song.title;
+    document.getElementById('song-text-display').textContent = song.text;
+    
+    const imgSection = document.getElementById('image-section');
+    const imgDisplay = document.getElementById('song-image-display');
+    
+    if (song.imageUrl) {
+        imgSection.classList.remove('hidden');
+        imgDisplay.src = song.imageUrl;
+    } else {
+        imgSection.classList.add('hidden');
+    }
+}
+
+function goBack() {
+    currentId = null;
+    document.getElementById('page-song').classList.add('hidden');
+    document.getElementById('page-main').classList.remove('hidden');
+}
+
+// ====== МОДАЛКА ======
+function openAddModal() {
+    isEditing = false;
+    imageToUpload = null;
+    removeImageFlag = false;
+    
+    document.getElementById('modal-title').textContent = 'Новая песня';
+    
+    const nextNumber = songs.length > 0 ? Math.max(...songs.map(s => s.number)) + 1 : 1;
+    document.getElementById('edit-number').value = padNumber(nextNumber);
+    document.getElementById('edit-title').value = '';
+    document.getElementById('edit-text').value = '';
+    document.getElementById('edit-code').value = '';
+    document.getElementById('image-preview').classList.add('hidden');
+    document.getElementById('edit-image-input').value = '';
+    
+    document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function openEditModal() {
+    if (!currentId) return;
+    const song = songs.find(s => s.id === currentId);
+    if (!song) return;
+    
+    isEditing = true;
+    imageToUpload = null;
+    removeImageFlag = false;
+    
+    document.getElementById('modal-title').textContent = 'Редактировать песню';
+    document.getElementById('edit-number').value = padNumber(song.number);
+    document.getElementById('edit-title').value = song.title;
+    document.getElementById('edit-text').value = song.text;
+    document.getElementById('edit-code').value = '';
+    
+    if (song.imageUrl) {
+        document.getElementById('image-preview').classList.remove('hidden');
+        document.getElementById('preview-img').src = song.imageUrl;
+    } else {
+        document.getElementById('image-preview').classList.add('hidden');
+    }
+    
+    document.getElementById('edit-image-input').value = '';
+    document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function closeModal() {
+    document.getElementById('modal-overlay').classList.add('hidden');
+}
+
+// Обработчик загрузки картинки
+document.getElementById('edit-image-input').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    imageToUpload = file;
+    removeImageFlag = false;
+    
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        document.getElementById('preview-img').src = e.target.result;
+        document.getElementById('image-preview').classList.remove('hidden');
+    };
+    reader.readAsDataURL(file);
+});
+
+function removeImage() {
+    imageToUpload = null;
+    removeImageFlag = true;
+    document.getElementById('image-preview').classList.add('hidden');
+    document.getElementById('edit-image-input').value = '';
+}
+
+async function saveSong() {
+    const code = document.getElementById('edit-code').value.trim();
+    if (code !== ACCESS_CODE) {
+        showToast('Неверный код доступа!', true);
+        return;
+    }
+    
+    const title = document.getElementById('edit-title').value.trim();
+    const text = document.getElementById('edit-text').value.trim();
+    
+    if (!title) { showToast('Введите название песни', true); return; }
+    if (!text) { showToast('Введите текст песни', true); return; }
+    
+    const saveBtn = document.querySelector('#modal-overlay .btn-primary');
+    saveBtn.textContent = 'Сохранение...';
+    saveBtn.disabled = true;
+    
+    let imageUrl = null;
+    
+    if (imageToUpload) {
+        try {
+            imageUrl = await uploadImageToCloud(imageToUpload);
+        } catch (err) {
+            showToast('Ошибка загрузки картинки: ' + err.message, true);
+            saveBtn.textContent = 'Сохранить';
+            saveBtn.disabled = false;
+            return;
+        }
+    }
+    
+    if (isEditing && currentId) {
+        const song = songs.find(s => s.id === currentId);
+        if (!song) return;
+        
+        if (song.imageUrl && imageToUpload) {
+            await deleteImageFromCloud(song.imageUrl);
+        }
+        
+        song.title = title;
+        song.text = text;
+        
+        if (imageToUpload) {
+            song.imageUrl = imageUrl;
+        } else if (removeImageFlag) {
+            if (song.imageUrl) {
+                await deleteImageFromCloud(song.imageUrl);
+            }
+            song.imageUrl = null;
+        }
+        
+        song.hasImage = !!song.imageUrl;
+    } else {
+        const nextNumber = songs.length > 0 ? Math.max(...songs.map(s => s.number)) + 1 : 1;
+        const newSong = {
+            id: Date.now(),
+            number: nextNumber,
+            title: title,
+            text: text,
+            imageUrl: imageUrl,
+            hasImage: !!imageUrl
+        };
+        songs.push(newSong);
+    }
+    
+    const saved = await saveSongsToCloud();
+    
+    saveBtn.textContent = 'Сохранить';
+    saveBtn.disabled = false;
+    
+    if (!saved) return;
+    
+    closeModal();
+    showToast(isEditing ? 'Песня обновлена!' : 'Песня добавлена!');
+    
+    if (isEditing && currentId) {
+        openSong(currentId);
+    } else {
+        renderMainPage();
+    }
+}
+
+// ====== УДАЛЕНИЕ ======
+async function deleteSong() {
+    if (!currentId) return;
+    
+    const code = prompt('Введите код доступа для удаления:');
+    if (code !== ACCESS_CODE) {
+        showToast('Неверный код доступа!', true);
+        return;
+    }
+    
+    if (!confirm('Вы уверены, что хотите удалить эту песню?')) return;
+    
+    const song = songs.find(s => s.id === currentId);
+    if (song && song.imageUrl) {
+        await deleteImageFromCloud(song.imageUrl);
+    }
+    
+    songs = songs.filter(s => s.id !== currentId);
+    await saveSongsToCloud();
+    showToast('Песня удалена');
+    goBack();
+}
+
+// ====== ПОЛНОЭКРАННЫЙ ПРОСМОТР ======
+function openFullscreen(src) {
+    document.getElementById('fullscreen-img').src = src;
+    document.getElementById('fullscreen-overlay').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeFullscreen() {
+    document.getElementById('fullscreen-overlay').classList.add('hidden');
+    document.body.style.overflow = '';
+}
+
+// ====== ЗАПУСК ======
+async function init() {
+    const empty = document.getElementById('empty-state');
+    empty.classList.remove('hidden');
+    empty.innerHTML = '<div class="text-lg">Загрузка песен...</div>';
+    
+    const success = await loadSongsFromCloud();
+    if (success) {
+        renderMainPage();
+    } else {
+        empty.innerHTML = `
+            <div class="text-lg text-red-500">Ошибка загрузки</div>
+            <div class="text-sm mt-1">Проверьте настройки CORS в Selectel</div>
+            <button onclick="init()" style="margin-top: 16px; padding: 8px 20px; background: #3b82f6; color: white; border: none; border-radius: 8px; cursor: pointer;">Повторить</button>
+        `;
+    }
+}
+
+init();
+</script>
+</body>
+</html>
