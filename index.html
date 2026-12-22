@@ -188,8 +188,8 @@ let removeImageFlag = false;
 const SELECTEL_CONFIG = {
     endpoint: 'https://s3.ru-6.storage.selcloud.ru',
     bucket: 'pesnisinergia',
-    accessKeyId: '7533017fdfb64d18bf3f88b363375f79',
-    secretAccessKey: '99ce83ae8d024e6581f7a199f9fc7172',
+    accessKeyId: '2fc8b751f285457f952ebae0306e398d',
+    secretAccessKey: '860e3205c0704eb2b3a00be1f262d925',
     region: 'ru-6',
     publicUrl: 'https://files.otecmolodec.ru'
 };
@@ -223,23 +223,19 @@ function showToast(message, isError = false) {
 // ====== РАБОТА С SELECTEL ======
 async function loadSongsFromCloud() {
     try {
-        const params = {
-            Bucket: SELECTEL_CONFIG.bucket,
-            Key: 'songs.json'
-        };
-        const data = await s3.getObject(params).promise();
-        const content = data.Body.toString('utf-8');
+        const resp = await fetch(SELECTEL_CONFIG.publicUrl + '/songs.json', { cache: 'no-store' });
+        if (resp.status === 404) {
+            songs = [];
+            return true;
+        }
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const content = await resp.text();
         songs = JSON.parse(content);
         songs.sort((a, b) => a.number - b.number);
         return true;
     } catch (error) {
-        if (error.code === 'NoSuchKey') {
-            songs = [];
-            await saveSongsToCloud();
-            return true;
-        }
         console.error('Ошибка загрузки песен:', error);
-        showToast('Ошибка загрузки данных. Проверьте настройки CORS в Selectel.', true);
+        showToast('Ошибка загрузки данных. Проверьте соединение с интернетом.', true);
         return false;
     }
 }
