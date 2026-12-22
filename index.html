@@ -85,10 +85,10 @@
     <!-- Модалка добавления/редактирования -->
     <!-- Промо-картинка -->
     <style>
-        #promo-card { position: fixed; left: 16px; bottom: 16px; z-index: 90; width: min(300px, 65vw); transform: translateX(calc(-100% - 40px)); transition: transform .7s ease; }
+        #promo-card { position: fixed; right: 16px; bottom: 16px; z-index: 90; width: min(300px, 65vw); transform: translateX(calc(100% + 40px)); transition: transform .7s ease; }
         #promo-card.show { transform: translateX(0); }
         #promo-card img { width: 100%; height: auto; display: block; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
-        #promo-close { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; border-radius: 50%; background: #ef4444; color: #fff; border: none; cursor: pointer; font-size: 18px; line-height: 1; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+        #promo-close { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; border-radius: 50%; background: none; border: none; color: #000; cursor: pointer; font-size: 24px; line-height: 1; padding: 0; }
     </style>
     <div id="promo-card">
         <button id="promo-close" aria-label="Закрыть">&times;</button>
@@ -96,22 +96,28 @@
     </div>
     <script>
         (function() {
-            var KEY = 'promo_shown_v1';
             var card = document.getElementById('promo-card');
-            function marked() { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } }
-            function hide() {
-                card.classList.remove('show');
-                try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
-            }
-            document.getElementById('promo-close').addEventListener('click', hide);
-            if (marked()) return;
-            function attempt() {
-                if (marked()) return;
-                if (document.getElementById('page-main').classList.contains('hidden')) { setTimeout(attempt, 1000); return; }
+            var manualCloses = 0;
+            var stopped = false;
+
+            function showPromo() {
+                if (stopped) return;
+                if (document.getElementById('page-main').classList.contains('hidden')) { setTimeout(showPromo, 1000); return; }
                 card.classList.add('show');
-                setTimeout(hide, 2000);
+                setTimeout(function() { hidePromo(false); }, 2000);
             }
-            setTimeout(attempt, 5000);
+
+            function hidePromo(manual) {
+                card.classList.remove('show');
+                if (manual) {
+                    manualCloses++;
+                    if (manualCloses >= 2) { stopped = true; return; }
+                }
+                setTimeout(showPromo, 4000);
+            }
+
+            document.getElementById('promo-close').addEventListener('click', function() { hidePromo(true); });
+            setTimeout(showPromo, 5000);
         })();
     </script>
 
