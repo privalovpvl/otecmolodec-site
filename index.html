@@ -307,13 +307,33 @@ function openSong(id) {
     } else {
         imgSection.classList.add('hidden');
     }
+
+    const state = { view: 'song', id: song.id };
+    if (history.state && history.state.view === 'song') {
+        history.replaceState(state, '');
+    } else {
+        history.pushState(state, '');
+    }
 }
 
-function goBack() {
+function showMainView() {
     currentId = null;
     document.getElementById('page-song').classList.add('hidden');
     document.getElementById('page-main').classList.remove('hidden');
 }
+
+function goBack() {
+    if (history.state && history.state.view === 'song') {
+        history.back();
+    } else {
+        showMainView();
+    }
+}
+
+window.addEventListener('popstate', function(e) {
+    if (e.state && e.state.view === 'song') return;
+    showMainView();
+});
 
 // ====== МОДАЛКА ======
 function openAddModal() {
